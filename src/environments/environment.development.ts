@@ -4,8 +4,8 @@ import { AppEnvironment } from './environment.model';
 export const environment: AppEnvironment = {
   production: false,
   appVersion: '1.0.0-dev',
-  apiBaseUrl: 'http://52.66.203.52/tekton/api/v1',
-  actuatorBaseUrl: 'http://52.66.203.52/tekton/actuator',
-  apiDocsUrl: 'http://52.66.203.52/tekton/swagger-ui.html',
+  apiBaseUrl: 'http://52.66.203.52/agent/api/v1',
+  actuatorBaseUrl: 'http://52.66.203.52/agent/actuator',
+  apiDocsUrl: 'http://52.66.203.52/agent/swagger-ui.html',
   autoRefreshIntervalMs: 30000,
 };
