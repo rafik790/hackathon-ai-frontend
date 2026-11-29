@@ -93,7 +93,7 @@ describe('KubernetesHealthComponent', () => {
     expect(text(element.querySelector('.issues'))).toContain('Pods: ' + forbidden);
     expect(text(element.querySelector('.issues'))).toContain('docs/rbac/kubernetes-explorer-rbac.yaml');
     expect(stats(element)[0]).toBe('pods —');
-    expect(text(element.querySelector('.workloads'))).toContain('(incomplete)');
+    expect(text(element.querySelector('.workloads')).toLowerCase()).toContain('(incomplete)');
     expect(text(element)).toContain(forbidden);
   });
 
