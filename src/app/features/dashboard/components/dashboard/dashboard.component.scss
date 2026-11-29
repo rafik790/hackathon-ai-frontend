@@ -4,6 +4,34 @@
 
 .meta-link:hover { text-decoration: none; }
 
+.section-head {
+  display: flex; align-items: baseline; gap: t.$space-3; flex-wrap: wrap; margin-top: t.$space-2;
+  h2 { margin: 0; font-size: t.$fs-lg; font-weight: t.$fw-semibold; }
+  span { font-size: t.$fs-sm; color: t.$text-muted; }
+}
+
+.ops-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; }
+.op {
+  display: flex; gap: t.$space-3; align-items: flex-start; padding: t.$space-3 t.$space-4; min-width: 0; color: inherit;
+  & + .op, a + & { border-left: 1px solid t.$gray-100; }
+  &:hover { text-decoration: none; background: t.$gray-50; }
+  .mat-icon { flex: none; margin-top: 2px; }
+}
+.op-text { display: grid; min-width: 0; }
+.op-label { font-size: t.$fs-xs; color: t.$text-muted; }
+.op-value { font-size: t.$fs-lg; font-weight: t.$fw-semibold; font-variant-numeric: tabular-nums; }
+.op-caption { font-size: t.$fs-xs; color: t.$text-secondary; @include t.truncate; }
+.tone-success { color: t.$success; }
+.tone-danger { color: t.$danger; }
+.tone-warning { color: t.$warning; }
+.tone-info, .tone-primary { color: t.$primary-500; }
+.tone-neutral { color: t.$text-muted; }
+
+@include t.respond-below(t.$bp-md) {
+  .ops-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .op:nth-child(odd) { border-left: 0; }
+}
+
 @include t.respond-below(t.$bp-sm) {
   .ns-field { width: 100%; }
 }

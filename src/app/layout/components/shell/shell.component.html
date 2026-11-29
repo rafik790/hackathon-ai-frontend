@@ -1,10 +1,12 @@
 <ng-container *ngIf="vm$ | async as vm">
   <mat-progress-bar *ngIf="loading$ | async" class="global-progress" mode="indeterminate" aria-label="Loading"></mat-progress-bar>
 
-  <mat-sidenav-container class="container" [hasBackdrop]="vm.isHandset">
+  <!-- autosize: the content margin follows the drawer while its width animates (collapse/expand). -->
+  <mat-sidenav-container class="container" [hasBackdrop]="vm.isHandset" [autosize]="true">
     <mat-sidenav
       class="sidenav"
       [class.collapsed]="vm.collapsed"
+      (transitionend)="onSidenavResized($event)"
       [mode]="vm.isHandset ? 'over' : 'side'"
       [opened]="!vm.isHandset || vm.mobileOpen"
       [disableClose]="!vm.isHandset"

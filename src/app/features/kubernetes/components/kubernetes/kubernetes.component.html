@@ -1,0 +1,116 @@
+<ng-container *ngIf="query$ | async as query">
+  <app-page-header title="Kubernetes" description="Read-only state of the cluster: application workload health and every supported resource type.">
+    <ng-container pageActions>
+      <mat-form-field appearance="outline" class="compact-field ns-field density-compact">
+        <mat-label>Namespace</mat-label>
+        <mat-select [value]="query.namespace ?? ''" (selectionChange)="setNamespace($event.value || null)">
+          <mat-option value="">All namespaces</mat-option>
+          <mat-option *ngFor="let ns of (namespaces$ | async)?.data?.namespaces ?? []" [value]="ns">{{ ns }}</mat-option>
+          <mat-option *ngIf="query.namespace && !((namespaces$ | async)?.data?.namespaces ?? []).includes(query.namespace)" [value]="query.namespace">
+            {{ query.namespace }}
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+      <app-refresh-button label="Refresh" [loading]="(page$ | async)?.loading ?? false" (refresh)="reload()"></app-refresh-button>
+    </ng-container>
+  </app-page-header>
+
+  <div class="page-stack">
+    <p class="notice" *ngIf="(namespaces$ | async)?.data?.error as error" role="status">
+      <mat-icon aria-hidden="true">lock</mat-icon> Namespaces could not be listed ({{ error }}); only the monitored namespaces are offered.
+    </p>
+
+    <app-kubernetes-health
+      *ngIf="health$ | async as health"
+      [state]="health"
+      [trend]="(trend$ | async) ?? null"
+      trendLabel="last 24 hours"
+      [agentEnabled]="(agentEnabled$ | async) ?? false"
+      [shownWorkloads]="5"
+      (retry)="reload()"
+    ></app-kubernetes-health>
+
+    <section class="card explorer" aria-labelledby="explorer-title">
+      <header class="card-header">
+        <div>
+          <h2 id="explorer-title">Resources</h2>
+          <div class="subtitle" *ngIf="typeInfo$ | async as info">
+            {{ info.clusterScoped ? 'Cluster-scoped: the namespace filter does not apply' : query.namespace ? 'Namespace ' + query.namespace : 'All namespaces' }}
+            · unhealthy first{{ query.type === 'events' ? ' · newest first' : '' }}
+          </div>
+        </div>
+      </header>
+
+      <nav class="type-tabs" aria-label="Resource type">
+        <span class="group-label">Namespaced</span>
+        <ng-container *ngFor="let t of types">
+          <span class="group-label cluster" *ngIf="t.type === 'nodes'">Cluster</span>
+          <button type="button" class="type-tab" [class.active]="t.type === query.type" [attr.aria-current]="t.type === query.type ? 'page' : null"
+            (click)="setType(t.type)">
+            <mat-icon aria-hidden="true">{{ t.icon }}</mat-icon>{{ t.label }}
+          </button>
+        </ng-container>
+      </nav>
+
+      <div class="toolbar">
+        <mat-form-field appearance="outline" class="compact-field search-field density-compact">
+          <mat-label>Search</mat-label>
+          <mat-icon matPrefix>search</mat-icon>
+          <input matInput [formControl]="search" placeholder="Name, namespace, node, reason…" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="compact-field status-field density-compact" *ngIf="page$ | async as page">
+          <mat-label>Status</mat-label>
+          <mat-select [value]="query.status ?? ''" (selectionChange)="setStatus($event.value || null)">
+            <mat-option value="">Any status</mat-option>
+            <mat-option *ngFor="let s of page.data?.statusOptions ?? []" [value]="s">{{ statusLabel(s) }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-slide-toggle *ngIf="query.type === 'pods'" [checked]="query.hideTekton" (change)="setHideTekton($event.checked)">
+          Hide Tekton execution Pods
+        </mat-slide-toggle>
+      </div>
+
+      <ng-container *ngIf="page$ | async as page">
+        <p class="notice" *ngIf="page.data && (!page.data.complete || page.data.error)" role="status">
+          <mat-icon aria-hidden="true">{{ page.data.forbidden ? 'lock' : 'warning' }}</mat-icon>
+          <span>
+            {{ page.data.error ?? 'The list is incomplete.' }}
+            <ng-container *ngIf="page.data.forbidden"> The read-only permissions are listed in docs/rbac/kubernetes-explorer-rbac.yaml.</ng-container>
+          </span>
+        </p>
+
+        <div class="split" [class.with-detail]="(selected$ | async) !== null">
+          <app-data-table
+            *ngIf="columns$ | async as columns"
+            [columns]="columns"
+            [data]="page.data?.items ?? null"
+            [totalElements]="page.data?.totalElements ?? 0"
+            [pageIndex]="query.page"
+            [pageSize]="query.size"
+            [pageSizeOptions]="pageSizes"
+            [loading]="page.loading"
+            [error]="page.error"
+            [highlight]="highlight"
+            [rowLabel]="rowLabel"
+            emptyIcon="inventory_2"
+            [emptyTitle]="page.data?.forbidden ? 'Not permitted' : 'No resources'"
+            [emptyMessage]="page.data?.error ?? (query.search || query.status ? 'Nothing matches the current filters.' : 'There are none in this scope.')"
+            (pageChange)="onPage($event)"
+            (rowClick)="select($event, query.type)"
+            (retry)="reload()"
+          ></app-data-table>
+
+          <app-resource-detail
+            *ngIf="detail$ | async as detail"
+            [state]="detail"
+            (closed)="closeDetail()"
+            (retry)="reload()"
+          ></app-resource-detail>
+        </div>
+        <p class="footnote" *ngIf="page.data">
+          {{ page.data.totalElements | number }} {{ page.data.type }} · read {{ page.data.retrievedAt | relativeTime }} · lists are cached for a few seconds and shared with the Overview
+        </p>
+      </ng-container>
+    </section>
+  </div>
+</ng-container>

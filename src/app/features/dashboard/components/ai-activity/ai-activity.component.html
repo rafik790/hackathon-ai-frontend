@@ -1,0 +1,55 @@
+<section class="card ai" aria-labelledby="ai-activity-title">
+  <header class="card-header">
+    <div>
+      <h2 id="ai-activity-title">Recent AI investigations</h2>
+      <div class="subtitle">Newest first · open one to see its full report on the run</div>
+    </div>
+    <div class="actions">
+      <a mat-button color="primary" *ngIf="agentEnabled" routerLink="/reliability-agent">
+        Reliability Agent <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+      </a>
+    </div>
+  </header>
+
+  <div class="card-body">
+    <app-loading-skeleton *ngIf="state.loading && !state.data && !state.error" variant="rows" [rows]="3"></app-loading-skeleton>
+    <app-empty-state
+      *ngIf="disabled"
+      [compact]="true"
+      icon="manage_search"
+      title="AI investigation is switched off"
+      message="It can be enabled with AGENT_INVESTIGATION_ENABLED=true."
+    ></app-empty-state>
+    <app-error-state *ngIf="state.error && !disabled && !state.data" [inline]="true" [error]="state.error" (retry)="retry.emit()"></app-error-state>
+    <app-empty-state
+      *ngIf="state.data && !state.data.length"
+      [compact]="true"
+      icon="manage_search"
+      title="No investigations yet"
+      message="Start one from a failed TaskRun or PipelineRun."
+    ></app-empty-state>
+
+    <ul class="list" *ngIf="state.data?.length">
+      <li *ngFor="let investigation of state.data; trackBy: trackById">
+        <a *ngIf="link(investigation) as route; else plain" class="row" [routerLink]="route">
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: investigation }"></ng-container>
+        </a>
+        <ng-template #plain>
+          <div class="row"><ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: investigation }"></ng-container></div>
+        </ng-template>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<ng-template #row let-investigation>
+  <div class="line">
+    <span class="mono target">{{ investigation.targetName }}</span>
+    <app-status-badge [status]="investigation.status" size="sm"></app-status-badge>
+  </div>
+  <div class="result">{{ result(investigation) }}</div>
+  <div class="meta">
+    {{ investigation.targetType === 'TASK_RUN' ? 'TaskRun' : 'PipelineRun' }} · {{ investigation.namespace }} ·
+    {{ (investigation.completedAt ?? investigation.createdAt) | relativeTime }}
+  </div>
+</ng-template>

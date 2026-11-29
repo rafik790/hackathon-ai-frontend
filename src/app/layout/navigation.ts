@@ -28,6 +28,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: 'System',
     items: [
+      { label: 'Kubernetes', icon: 'hub', route: '/kubernetes', description: 'Cluster health and read-only resource explorer' },
       { label: 'Monitoring', icon: 'monitor_heart', route: '/monitoring', description: 'Collector and application health' },
       { label: 'Settings', icon: 'settings', route: '/settings', description: 'Configuration and preferences' },
     ],

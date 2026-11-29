@@ -38,6 +38,6 @@ describe('SidebarComponent', () => {
     const routes = render(false);
 
     expect(routes).not.toContain('/reliability-agent');
-    expect(routes).toEqual(['/overview', '/pipeline-runs', '/task-runs', '/failure-analysis', '/failure-patterns', '/monitoring', '/settings']);
+    expect(routes).toEqual(['/overview', '/pipeline-runs', '/task-runs', '/failure-analysis', '/failure-patterns', '/kubernetes', '/monitoring', '/settings']);
   });
 });

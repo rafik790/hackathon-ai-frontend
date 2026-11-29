@@ -36,6 +36,20 @@ const PRESENTATION: Readonly<Record<string, StatusPresentation>> = {
   DISABLED: { label: 'Disabled', tone: 'neutral', icon: 'pause_circle' },
   NO_DATA: { label: 'No data yet', tone: 'neutral', icon: 'hourglass_empty' },
   UNREACHABLE: { label: 'Unreachable', tone: 'danger', icon: 'cloud_off' },
+  // Kubernetes resources (GET /api/v1/kubernetes/resources).
+  READY: { label: 'Ready', tone: 'success', icon: 'check_circle' },
+  NOT_READY: { label: 'Not ready', tone: 'warning', icon: 'error_outline' },
+  WARNING: { label: 'Warning', tone: 'warning', icon: 'warning' },
+  NORMAL: { label: 'Normal', tone: 'neutral', icon: 'info' },
+  BOUND: { label: 'Bound', tone: 'success', icon: 'link' },
+  LOST: { label: 'Lost', tone: 'danger', icon: 'link_off' },
+  ACTIVE: { label: 'Active', tone: 'info', icon: 'play_circle' },
+  SUSPENDED: { label: 'Suspended', tone: 'neutral', icon: 'pause_circle' },
+  TERMINATING: { label: 'Terminating', tone: 'warning', icon: 'hourglass_bottom' },
+  CLUSTERIP: { label: 'ClusterIP', tone: 'neutral', icon: 'lan' },
+  NODEPORT: { label: 'NodePort', tone: 'neutral', icon: 'lan' },
+  LOADBALANCER: { label: 'LoadBalancer', tone: 'neutral', icon: 'lan' },
+  EXTERNALNAME: { label: 'ExternalName', tone: 'neutral', icon: 'lan' },
 };
 
 export function statusPresentation(status: string | null | undefined): StatusPresentation {

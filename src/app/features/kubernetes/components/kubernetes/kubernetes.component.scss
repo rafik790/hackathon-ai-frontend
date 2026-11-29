@@ -1,0 +1,41 @@
+@use 'tokens' as t;
+
+.ns-field { width: 210px; }
+.notice {
+  display: flex; gap: t.$space-2; align-items: center; margin: 0 0 t.$space-3; padding: t.$space-2 t.$space-3; font-size: t.$fs-sm;
+  background: t.$warning-bg; color: #7a2e0e; border-radius: t.$radius-md;
+  .mat-icon { flex: none; font-size: 18px; width: 18px; height: 18px; }
+}
+.page-stack > .notice { margin: 0; }
+
+.type-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 0 t.$space-5 t.$space-3;
+  border-bottom: 1px solid t.$gray-100;
+}
+.group-label { font-size: t.$fs-xs; color: t.$text-muted; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 2px; }
+.group-label.cluster { margin-left: t.$space-3; padding-left: t.$space-3; border-left: 1px solid t.$border; }
+.type-tab {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid t.$border; background: transparent; font: inherit; font-size: t.$fs-sm; color: t.$text-secondary;
+  .mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  &:hover { background: t.$gray-50; }
+  &.active { background: t.$primary-50; border-color: t.$primary-200; color: t.$primary-700; font-weight: t.$fw-semibold; }
+  &:focus-visible { outline: 2px solid t.$primary-500; outline-offset: 1px; }
+}
+
+.toolbar { display: flex; flex-wrap: wrap; gap: t.$space-3; align-items: center; padding: t.$space-3 t.$space-5 0; }
+.search-field { width: 300px; }
+.status-field { width: 170px; }
+.explorer > .notice { margin: 0 t.$space-5 t.$space-3; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: t.$space-4; padding: 0 t.$space-5 t.$space-3; }
+.split.with-detail { grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); }
+.footnote { margin: 0; padding: 0 t.$space-5 t.$space-3; font-size: t.$fs-xs; color: t.$text-muted; }
+
+@include t.respond-below(t.$bp-lg) {
+  .split.with-detail { grid-template-columns: minmax(0, 1fr); }
+}
+@include t.respond-below(t.$bp-sm) {
+  .ns-field, .search-field, .status-field { width: 100%; }
+  .type-tabs, .toolbar, .split, .footnote { padding-left: t.$space-3; padding-right: t.$space-3; }
+}

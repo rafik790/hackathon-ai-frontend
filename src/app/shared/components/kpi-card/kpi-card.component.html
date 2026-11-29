@@ -8,6 +8,10 @@
   <ng-container *ngIf="!loading || value !== null; else skeleton">
     <div class="value" [class.text]="textValue">{{ value ?? '—' }}</div>
     <div class="caption" *ngIf="caption">{{ caption }}</div>
+    <div class="comparison" *ngIf="comparison as c" [class]="'comparison ' + c.direction">
+      <mat-icon aria-hidden="true">{{ comparisonIcon(c.change) }}</mat-icon>
+      <span>{{ c.text }}</span>
+    </div>
   </ng-container>
   <ng-template #skeleton>
     <app-loading-skeleton variant="kpi"></app-loading-skeleton>

@@ -1,0 +1,76 @@
+<section class="card detail" aria-labelledby="resource-detail-title">
+  <header class="card-header">
+    <div class="title">
+      <h3 id="resource-detail-title" class="mono">{{ state.data?.name ?? 'Details' }}</h3>
+      <div class="subtitle" *ngIf="state.data as d">
+        {{ d.type }}{{ d.namespace ? ' · ' + d.namespace : ' · cluster-scoped' }}
+      </div>
+    </div>
+    <div class="actions">
+      <app-status-badge *ngIf="state.data" [status]="state.data.status" size="sm"></app-status-badge>
+      <button mat-icon-button type="button" aria-label="Close details" (click)="closed.emit()"><mat-icon>close</mat-icon></button>
+    </div>
+  </header>
+
+  <div class="card-body">
+    <app-loading-skeleton *ngIf="state.loading && !state.data" variant="rows" [rows]="4"></app-loading-skeleton>
+    <app-error-state *ngIf="state.error && !state.data" [inline]="true" [error]="state.error" (retry)="retry.emit()"></app-error-state>
+
+    <ng-container *ngIf="state.data as d">
+      <dl class="fields">
+        <ng-container *ngIf="d.createdAt"><dt>Created</dt><dd>{{ d.createdAt | date: 'medium' }}</dd></ng-container>
+        <ng-container *ngFor="let f of fieldEntries(d)"><dt>{{ f.key }}</dt><dd>{{ f.value }}</dd></ng-container>
+      </dl>
+
+      <ng-container *ngIf="d.containers.length">
+        <h4>Containers</h4>
+        <div class="scroll">
+          <table class="simple-table">
+            <thead><tr><th>Name</th><th>Ready</th><th>Restarts</th><th>State</th><th>Last termination</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let c of d.containers">
+                <td><span class="mono">{{ c.name }}</span><div class="muted mono">{{ c.image }}</div></td>
+                <td>{{ c.ready ? 'Yes' : 'No' }}</td>
+                <td>{{ c.restartCount }}</td>
+                <td>
+                  {{ c.state ?? '—' }}{{ c.reason ? ': ' + c.reason : '' }}{{ c.exitCode !== null ? ' (exit ' + c.exitCode + ')' : '' }}
+                  <div class="muted" *ngIf="c.message">{{ c.message }}</div>
+                </td>
+                <td>{{ c.lastTerminationReason ? c.lastTerminationReason + (c.lastExitCode !== null ? ' (exit ' + c.lastExitCode + ')' : '') : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="d.conditions.length">
+        <h4>Conditions</h4>
+        <div class="scroll">
+          <table class="simple-table">
+            <thead><tr><th>Type</th><th>Status</th><th>Reason</th><th>Message</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let c of d.conditions" [class.bad]="c.status !== 'True' && (c.type === 'Ready' || c.type === 'Available')">
+                <td>{{ c.type }}</td><td>{{ c.status }}</td><td>{{ c.reason ?? '—' }}</td><td class="muted">{{ c.message ?? '' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+
+      <h4>Recent events</h4>
+      <p class="muted" *ngIf="!d.events.length">No events about this resource are retained.</p>
+      <ul class="events" *ngIf="d.events.length">
+        <li *ngFor="let e of d.events" [class.warning]="e.type === 'Warning'">
+          <span class="when">{{ (e.lastSeen | relativeTime) ?? '—' }}{{ e.count && e.count > 1 ? ' · ×' + e.count : '' }}</span>
+          <strong>{{ e.reason }}</strong> {{ e.message }}
+        </li>
+      </ul>
+
+      <ng-container *ngIf="labelEntries(d).length">
+        <h4>Labels</h4>
+        <div class="labels"><span class="label mono" *ngFor="let l of labelEntries(d)">{{ l.key }}={{ l.value }}</span></div>
+      </ng-container>
+      <p class="muted retrieved">Read {{ d.retrievedAt | relativeTime }} · Secrets, environment variables and arguments are never shown.</p>
+    </ng-container>
+  </div>
+</section>

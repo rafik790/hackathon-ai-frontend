@@ -1,0 +1,67 @@
+<section class="card" aria-labelledby="pipeline-charts-title">
+  <header class="card-header">
+    <div>
+      <h2 id="pipeline-charts-title">Pipeline reliability</h2>
+      <div class="subtitle">{{ rangeLabel }} · per {{ granularity }} · PipelineRuns of the monitored namespaces</div>
+    </div>
+  </header>
+  <div class="card-body">
+    <app-loading-skeleton *ngIf="trends.loading && !trends.data && !trends.error" variant="chart"></app-loading-skeleton>
+    <app-error-state *ngIf="trends.error && !trends.data" [inline]="true" [error]="trends.error" (retry)="retry.emit()"></app-error-state>
+
+    <mat-tab-group *ngIf="trends.data" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+      <mat-tab label="Runs over time">
+        <ng-template matTabContent>
+          <div class="chart" *ngIf="hasRuns; else noRuns">
+            <app-execution-trend-chart [trend]="trends.data"></app-execution-trend-chart>
+          </div>
+          <p class="caption" *ngIf="hasRuns">Buckets are aligned to UTC and shown in your local time.</p>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="Success vs failure">
+        <ng-template matTabContent>
+          <div class="chart" *ngIf="hasAnyValue(rates); else noCompleted">
+            <app-line-trend-chart [series]="rates" yTitle="% of completed runs" [yMax]="100" unit="%" ariaLabel="Success and failure rate over time"></app-line-trend-chart>
+          </div>
+          <p class="caption" *ngIf="hasAnyValue(rates)">Over completed runs per {{ granularity }}; gaps where no run completed.</p>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="Average duration">
+        <ng-template matTabContent>
+          <div class="chart" *ngIf="hasAnyValue(durations); else noCompleted">
+            <app-line-trend-chart [series]="durations" yTitle="Minutes" unit=" min" ariaLabel="Average duration over time"></app-line-trend-chart>
+          </div>
+          <p class="caption" *ngIf="hasAnyValue(durations)">Average duration of the runs that completed in each {{ granularity }}.</p>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="vs previous period">
+        <ng-template matTabContent>
+          <div class="compare">
+            <div>
+              <h3>Rates</h3>
+              <div class="chart" *ngIf="rateComparison; else noRateComparison">
+                <app-comparison-bar-chart [series]="rateComparison" unit="%" [yMax]="100" ariaLabel="Rates compared with the previous period"></app-comparison-bar-chart>
+              </div>
+              <ng-template #noRateComparison>
+                <p class="empty">Shown when both this and the previous {{ rangeLabel.toLowerCase().replace('last ', '') }} have completed runs.</p>
+              </ng-template>
+            </div>
+            <div>
+              <h3>Failed task runs by resolution</h3>
+              <div class="chart" *ngIf="backlogComparison; else noBacklog">
+                <app-comparison-bar-chart [series]="backlogComparison" ariaLabel="Failed task runs by resolution status compared with the previous period"></app-comparison-bar-chart>
+              </div>
+              <ng-template #noBacklog><p class="empty">Resolution tracking is not available for comparison.</p></ng-template>
+            </div>
+          </div>
+          <p class="caption">
+            Each period counts what happened in it; resolution statuses are as of now. Kubernetes health is current state and is not compared.
+          </p>
+        </ng-template>
+      </mat-tab>
+    </mat-tab-group>
+
+    <ng-template #noRuns><p class="empty">No PipelineRuns in this period.</p></ng-template>
+    <ng-template #noCompleted><p class="empty">No completed PipelineRuns in this period.</p></ng-template>
+  </div>
+</section>

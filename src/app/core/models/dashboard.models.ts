@@ -22,6 +22,9 @@ export interface DashboardQuery {
   readonly range?: TimeRangePreset | null;
   readonly namespace?: string | null;
   readonly pipelineName?: string | null;
+  /** An explicit window (ISO-8601) instead of a preset range, e.g. the previous period for comparisons. */
+  readonly from?: string | null;
+  readonly to?: string | null;
 }
 
 export interface TrendQuery extends DashboardQuery {
@@ -52,6 +55,8 @@ export interface DashboardSummary {
    * TaskRun without a resolution record counts as OPEN. Missing on backends without resolution tracking.
    */
   readonly failedTaskRunsByResolution?: Readonly<Record<ResolutionStatus, number>>;
+  /** Agent investigations completed within the window (same namespace filter). Missing on older backends. */
+  readonly aiInvestigationsCompleted?: number | null;
 }
 
 export interface TrendPoint {

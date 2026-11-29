@@ -16,12 +16,14 @@
   &.collapsed { width: t.$sidebar-collapsed-width; }
 }
 
-.content { display: flex; flex-direction: column; min-height: 100%; }
+// Material animates the content margin itself (after the first render, so a page load does not slide).
+.content { display: flex; flex-direction: column; min-height: 100%; min-width: 0; }
 
+// The content uses all width next to the sidebar (no max-width cap), so collapsing the sidebar widens every page.
 .page {
   flex: 1;
   width: 100%;
-  max-width: t.$content-max-width;
+  min-width: 0;
   margin: 0 auto;
   padding: t.$space-6 t.$space-8 t.$space-10;
 }

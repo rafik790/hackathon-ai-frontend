@@ -22,7 +22,6 @@ import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSortModule } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -50,12 +49,14 @@ const MODULES = [
   MatSlideToggleModule,
   MatSortModule,
   MatTableModule,
-  MatTabsModule,
   MatToolbarModule,
   MatTooltipModule,
 ];
 
-/** Angular Material and CDK modules used across the application. */
+/**
+ * Angular Material and CDK modules used across the application. MatTabsModule is imported by the lazy modules that use
+ * tabs instead, so its code stays out of the initial bundle.
+ */
 @NgModule({
   imports: MODULES,
   exports: MODULES,

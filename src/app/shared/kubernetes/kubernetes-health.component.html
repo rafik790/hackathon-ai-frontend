@@ -1,0 +1,177 @@
+<section class="card k8s" aria-labelledby="k8s-health-title">
+  <header class="card-header">
+    <div>
+      <h2 id="k8s-health-title">Kubernetes health</h2>
+      <div class="subtitle">
+        Current state{{ state.data ? ' · ' + state.data.scope : '' }} · application workloads, Tekton execution Pods excluded
+      </div>
+    </div>
+    <div class="actions">
+      <span class="muted" *ngIf="state.data">Updated {{ state.data.retrievedAt | relativeTime }}</span>
+      <a mat-button color="primary" *ngIf="agentEnabled" routerLink="/reliability-agent">Ask the agent</a>
+      <a mat-stroked-button color="primary" *ngIf="explorerLink" routerLink="/kubernetes"
+        [queryParams]="state.data?.namespace ? { namespace: state.data?.namespace } : {}">
+        Open Kubernetes <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+      </a>
+    </div>
+  </header>
+
+  <div class="card-body">
+    <app-loading-skeleton *ngIf="state.loading && !state.data" variant="rows" [rows]="3"></app-loading-skeleton>
+    <app-error-state *ngIf="state.error && !state.data" [inline]="true" [error]="state.error" (retry)="retry.emit()"></app-error-state>
+    <p class="note-line stale" *ngIf="state.error && state.data" role="status">
+      <mat-icon aria-hidden="true">sync_problem</mat-icon>Could not refresh: {{ state.error.message }} Showing the last result.
+    </p>
+
+    <ng-container *ngIf="state.data as health">
+      <div class="issues" *ngIf="health.issues.length" role="status">
+        <mat-icon aria-hidden="true">{{ forbidden ? 'lock' : 'warning' }}</mat-icon>
+        <div>
+          <strong>Some data could not be read, so these numbers are incomplete.</strong>
+          <ul><li *ngFor="let issue of health.issues">{{ issue.section }}: {{ issue.message }}</li></ul>
+          <span *ngIf="forbidden">The read-only permissions are listed in docs/rbac/kubernetes-explorer-rbac.yaml.</span>
+        </div>
+      </div>
+
+      <div class="stats" aria-label="Kubernetes summary">
+        <div class="stat">
+          <span class="eyebrow">Pods</span>
+          <strong>{{ health.pods.error ? '—' : (health.pods.total | number) }}</strong>
+          <span class="sub" *ngIf="!health.pods.error">{{ health.pods.ready | number }} ready</span>
+        </div>
+        <div class="stat ok">
+          <span class="eyebrow">Running</span>
+          <strong>{{ health.pods.error ? '—' : (health.pods.running | number) }}</strong>
+          <span class="sub" *ngIf="!health.pods.error" [class.warn]="health.pods.runningNotReady">{{ health.pods.runningNotReady | number }} not ready</span>
+        </div>
+        <div class="stat" [class.warn]="health.pods.pending">
+          <span class="eyebrow">Pending</span>
+          <strong>{{ health.pods.error ? '—' : (health.pods.pending | number) }}</strong>
+        </div>
+        <div class="stat" [class.bad]="health.pods.failed">
+          <span class="eyebrow">Failed</span>
+          <strong>{{ health.pods.error ? '—' : (health.pods.failed | number) }}</strong>
+        </div>
+        <div class="stat">
+          <span class="eyebrow">Unknown</span>
+          <strong>{{ health.pods.error ? '—' : (health.pods.unknown | number) }}</strong>
+        </div>
+        <div class="stat" [class.bad]="health.deployments.unready">
+          <span class="eyebrow">Deployments</span>
+          <strong>{{ health.deployments.error ? '—' : (health.deployments.ready | number) + ' / ' + (health.deployments.total | number) }}</strong>
+          <span class="sub" *ngIf="!health.deployments.error" [class.bad]="health.deployments.unready">ready · {{ health.deployments.unready | number }} not ready</span>
+        </div>
+        <div class="stat" [class.warn]="health.warnings.count">
+          <span class="eyebrow">Warnings · {{ health.warnings.windowMinutes }} min</span>
+          <strong>{{ health.warnings.error ? '—' : (health.warnings.count | number) }}</strong>
+        </div>
+        <div class="stat" [class.bad]="health.nodes.notReady">
+          <span class="eyebrow">Nodes</span>
+          <strong>{{ health.nodes.error ? '—' : (health.nodes.ready | number) + ' / ' + (health.nodes.total | number) }}</strong>
+          <span class="sub">ready · cluster-wide</span>
+        </div>
+      </div>
+      <p class="note-line">
+        <mat-icon aria-hidden="true">info</mat-icon>
+        Running is the Pod phase; ready means the Ready condition is true.
+        {{ health.pods.tektonExcluded | number }} Tekton execution Pods are not counted (CI/CD health is on the pipeline pages).
+      </p>
+
+      <mat-tab-group class="tabs" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+        <mat-tab label="Pod status">
+          <ng-template matTabContent>
+            <div class="chart" style="height: 240px" *ngIf="slices.length; else noPods">
+              <app-doughnut-chart [slices]="slices" ariaLabel="Pods by status"></app-doughnut-chart>
+            </div>
+            <ng-template #noPods><p class="empty">{{ health.pods.error ?? 'No application Pods.' }}</p></ng-template>
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Deployments">
+          <ng-template matTabContent>
+            <div class="chart" [style.height.px]="barHeight(deployments)" *ngIf="deployments && deployments.labels.length; else noDeployments">
+              <app-horizontal-bar-chart [series]="deployments" axisTitle="Replicas" ariaLabel="Ready versus desired replicas per Deployment"></app-horizontal-bar-chart>
+            </div>
+            <p class="caption" *ngIf="health.deployments.unavailableReplicas">
+              {{ health.deployments.unavailableReplicas | number }} unavailable replicas · Deployments with the most unavailable replicas first
+            </p>
+            <ng-template #noDeployments><p class="empty">{{ health.deployments.error ?? 'No Deployments.' }}</p></ng-template>
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Namespaces">
+          <ng-template matTabContent>
+            <div class="chart" [style.height.px]="barHeight(namespaces)" *ngIf="namespaces && namespaces.labels.length; else noNamespaces">
+              <app-horizontal-bar-chart [series]="namespaces" axisTitle="Application Pods" ariaLabel="Pods per namespace"></app-horizontal-bar-chart>
+            </div>
+            <ng-template #noNamespaces><p class="empty">{{ health.pods.error ?? 'No application Pods.' }}</p></ng-template>
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Warnings">
+          <ng-template matTabContent>
+            <mat-button-toggle-group class="toggle" [value]="warningsBy" (change)="warningsBy = $event.value" aria-label="Group warnings by">
+              <mat-button-toggle value="reason">By reason</mat-button-toggle>
+              <mat-button-toggle value="namespace">By namespace</mat-button-toggle>
+            </mat-button-toggle-group>
+            <ng-container *ngIf="(warningsBy === 'reason' ? byReason : byNamespace) as warnings">
+              <div class="chart" [style.height.px]="barHeight(warnings)" *ngIf="hasValues(warnings); else noWarnings">
+                <app-horizontal-bar-chart [series]="warnings" axisTitle="Events" ariaLabel="Warning events"></app-horizontal-bar-chart>
+              </div>
+            </ng-container>
+            <ng-template #noWarnings>
+              <p class="empty">{{ health.warnings.error ?? 'No warning events in the last ' + health.warnings.windowMinutes + ' minutes.' }}</p>
+            </ng-template>
+          </ng-template>
+        </mat-tab>
+        <mat-tab *ngIf="trend" [label]="'Trend' + (trendLabel ? ' · ' + trendLabel : '')">
+          <ng-template matTabContent>
+            <app-loading-skeleton *ngIf="trend.loading && !trend.data" variant="chart"></app-loading-skeleton>
+            <p class="empty" *ngIf="trend.error && !trend.data">History could not be read: {{ trend.error.message }}</p>
+            <ng-container *ngIf="trend.data as history">
+              <div class="chart" style="height: 240px" *ngIf="hasTrend; else noTrend">
+                <app-line-trend-chart [series]="trendSeries" yTitle="Count" ariaLabel="Kubernetes health over time"></app-line-trend-chart>
+              </div>
+              <p class="caption" *ngIf="hasTrend">Stored snapshots every {{ history.intervalMinutes }} min · {{ history.points.length }} points</p>
+              <ng-template #noTrend>
+                <p class="empty">
+                  {{ history.collecting
+                    ? 'History is being collected every ' + history.intervalMinutes + ' minutes; the trend appears once at least two snapshots exist in this period.'
+                    : 'History is not being collected (cluster-inspection.history-enabled or monitoring.enabled is off), so there is no trend.' }}
+                </p>
+              </ng-template>
+            </ng-container>
+          </ng-template>
+        </mat-tab>
+      </mat-tab-group>
+
+      <div class="workloads">
+        <div class="workloads-head">
+          <span class="eyebrow">Unhealthy workloads · {{ health.unhealthyWorkloadCount | number }}{{ health.pods.error || health.deployments.error ? ' (incomplete)' : '' }}</span>
+          <a *ngIf="explorerLink && health.unhealthyWorkloadCount > shownWorkloads" routerLink="/kubernetes"
+            [queryParams]="health.namespace ? { namespace: health.namespace } : {}">View all</a>
+        </div>
+        <p class="muted" *ngIf="!health.unhealthyWorkloads.length">
+          {{ health.pods.error || health.deployments.error
+            ? 'Not available: Pods or Deployments could not be read.'
+            : 'None: every workload is ready and no Pod is pending, failed or not ready.' }}
+        </p>
+        <div class="table-scroll" *ngIf="health.unhealthyWorkloads.length">
+          <table class="simple-table">
+            <thead><tr><th>Namespace</th><th>Name</th><th>Type</th><th>Status</th><th>Ready</th><th>Reason</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let w of health.unhealthyWorkloads.slice(0, shownWorkloads)">
+                <td>{{ w.namespace }}</td>
+                <td class="mono">{{ w.name }}</td>
+                <td>{{ w.kind }}</td>
+                <td><app-status-badge [status]="w.status" size="sm"></app-status-badge></td>
+                <td>{{ w.replicas ?? '—' }}</td>
+                <td class="reason" [attr.title]="w.reason">{{ w.reason ?? '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted" *ngIf="health.unhealthyWorkloads.length > shownWorkloads">
+          and {{ health.unhealthyWorkloadCount - shownWorkloads | number }} more
+        </p>
+      </div>
+    </ng-container>
+  </div>
+</section>

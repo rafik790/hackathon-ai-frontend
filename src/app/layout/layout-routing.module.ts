@@ -49,6 +49,11 @@ const routes: Routes = [
           import('../features/reliability-agent/reliability-agent.module').then((m) => m.ReliabilityAgentModule),
       },
       {
+        path: 'kubernetes',
+        data: { breadcrumb: 'Kubernetes' },
+        loadChildren: () => import('../features/kubernetes/kubernetes.module').then((m) => m.KubernetesModule),
+      },
+      {
         path: 'settings',
         data: { breadcrumb: 'Settings' },
         loadChildren: () => import('../features/settings/settings.module').then((m) => m.SettingsModule),
