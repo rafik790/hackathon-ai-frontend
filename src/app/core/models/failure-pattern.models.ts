@@ -1,7 +1,8 @@
 /**
- * Mirrors the backend DTOs of the failure pattern analysis API (com.hackathon.agent.patterns.api.FailurePatternDtos and
- * com.hackathon.agent.patterns.model.FailurePatternReport). Every count, date and run reference in a report is computed
- * by the backend; the AI only names and explains the patterns.
+ * Mirrors the backend DTOs of the failure pattern analysis API (com.hackathon.agent.ai.pattern.api.FailurePatternDtos and
+ * com.hackathon.agent.ai.pattern.model.FailurePatternReport). The analysis is carried out by an AI agent that explores the
+ * failure history with read-only tools; every count, date and run reference in a report is computed by the backend, and
+ * the AI only names, explains and prioritises the patterns.
  */
 import { ResponsibleTeam } from './agent-investigation.models';
 import { ResolutionStatus } from './resolution.models';
@@ -10,6 +11,11 @@ export type PatternPeriod = 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'LAST_90_DAYS' | 'C
 /** PENDING = queued, RUNNING = being analysed; COMPLETED and FAILED are final. */
 export type PatternAnalysisStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
 export type PatternConfidence = 'HIGH' | 'MEDIUM' | 'LOW';
+export type PatternPriority = 'HIGH' | 'MEDIUM' | 'LOW';
+/** CALL_TOOL = a tool the agent chose; FINAL_REPORT = its report; INVALID = an answer that could not be used. */
+export type PatternStepAction = 'CALL_TOOL' | 'FINAL_REPORT' | 'INVALID';
+/** SUCCEEDED, FAILED and REJECTED (refused by the backend) are tool call outcomes; COMPLETED is the report. */
+export type PatternStepStatus = 'SUCCEEDED' | 'FAILED' | 'REJECTED' | 'COMPLETED';
 
 export interface StartPatternAnalysisRequest {
   readonly period: PatternPeriod;
@@ -59,11 +65,13 @@ export interface FailurePattern {
   readonly resolution: PatternResolution;
   readonly preventiveActions: readonly string[];
   readonly confidence: PatternConfidence;
-  /** Why the backend lowered the confidence, if it did. */
+  /** The agent's explanation of the confidence and, if the backend lowered it, why. */
   readonly confidenceReason: string | null;
   readonly signatureGroupIds: readonly string[];
   /** For each group of the pattern: its error signature and why its failures belong together (newer reports). */
   readonly groupingEvidence?: readonly string[];
+  /** How urgent the agent judged the pattern; absent in reports made before the agent. */
+  readonly priority?: PatternPriority | null;
 }
 
 /** Failures with one normalized error message, computed without AI. */
@@ -131,6 +139,27 @@ export interface PatternAnalysis {
   readonly createdAt: string;
   readonly startedAt: string | null;
   readonly completedAt: string | null;
+  /** Steps the agent took (tool calls and report attempts); 0 for analyses made before the agent. */
+  readonly stepCount?: number;
+  /** Tool calls the agent executed; refused calls are not counted. */
+  readonly toolCallCount?: number;
+}
+
+/** One persisted step of the pattern analysis agent (GET /failure-pattern-analyses/{id}/steps). */
+export interface PatternStep {
+  readonly stepNumber: number;
+  readonly action: PatternStepAction;
+  readonly toolName: string | null;
+  /** Sanitized arguments as the model requested them, with the tool name under "toolName". */
+  readonly arguments: Readonly<Record<string, string>> | null;
+  /** What the model wrote before choosing the tool. */
+  readonly reasoning: string | null;
+  readonly status: PatternStepStatus;
+  /** Sanitized, shortened tool result (JSON), or the summary of the report. */
+  readonly resultSummary: string | null;
+  readonly errorMessage: string | null;
+  readonly durationMs: number | null;
+  readonly createdAt: string | null;
 }
 
 export function isPatternAnalysisActive(status: PatternAnalysisStatus): boolean {

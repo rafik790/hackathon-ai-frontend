@@ -44,4 +44,12 @@ describe('FailurePatternApiService', () => {
     one.flush({});
     list.flush({ content: [] });
   });
+
+  it('reads the steps of the agent', () => {
+    service.steps(4).subscribe();
+
+    const req = http.expectOne('/agent/api/v1/failure-pattern-analyses/4/steps');
+    expect(req.request.method).toBe('GET');
+    req.flush([]);
+  });
 });

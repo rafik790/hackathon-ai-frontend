@@ -4,10 +4,10 @@ import { Observable } from 'rxjs';
 import { AppEnvironment } from '../../../environments/environment.model';
 import { APP_CONFIG, joinUrl } from '../config/app-config';
 import { PageResponse } from '../models/execution.models';
-import { PatternAnalysis, StartPatternAnalysisRequest } from '../models/failure-pattern.models';
+import { PatternAnalysis, PatternStep, StartPatternAnalysisRequest } from '../models/failure-pattern.models';
 import { toHttpParams } from '../utils/http-params.util';
 
-/** /api/v1/failure-pattern-analyses: start, read and list failure pattern analyses. */
+/** /api/v1/failure-pattern-analyses: start, read and list failure pattern analyses and read the agent's steps. */
 @Injectable({ providedIn: 'root' })
 export class FailurePatternApiService {
   private readonly baseUrl: string;
@@ -27,6 +27,11 @@ export class FailurePatternApiService {
   /** With the report. */
   get(id: number): Observable<PatternAnalysis> {
     return this.http.get<PatternAnalysis>(joinUrl(this.baseUrl, String(id)));
+  }
+
+  /** The agent's persisted steps, in order; empty for analyses made before the agent. */
+  steps(id: number): Observable<PatternStep[]> {
+    return this.http.get<PatternStep[]>(joinUrl(this.baseUrl, `${id}/steps`));
   }
 
   /** Newest first, without reports. */

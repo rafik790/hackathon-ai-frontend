@@ -25,6 +25,7 @@ Icons (no CDN needed inside the cluster).
 | Task Run details | `/task-runs/:id` | Failure reason and message, details, link to the other tasks of the run. Failed TaskRuns also show their **Failure Analysis**: summary, root cause, category, severity, confidence, recommended actions and supporting evidence, and can be analysed again. |
 | Monitoring | `/monitoring` | Four separate dimensions — application health, Kubernetes connectivity, collector health and pipeline execution health — plus the last collection cycle, configuration and Actuator health components. |
 | Failure Analysis | `/failure-analysis` | Failed task runs, the most failing task and failure reason, recent failed task runs and the newest AI analyses. |
+| Failure Patterns | `/failure-patterns` | Starts a **Pattern Analysis Agent** run for a period (7/30/90 days or custom) with an optional namespace and pipeline; lists past analyses. For the selected analysis it shows the execution status, start/finish time, step and tool-call counts and tokens, a timeline of the agent's persisted steps (tool, arguments, reasoning, outcome, result), and the report: statistics, patterns with root cause, evidence, frequency, first/last occurrence, affected pipelines and tasks, recurrence after resolution, team, priority, confidence with its explanation, preventive actions, evidence gaps and limitations. Failed analyses offer "Run again" with the same period and scope. No chat. |
 | Settings | `/settings` | Backend info (`/actuator/info`), monitoring configuration, resolved API URLs with a connection test, browser-local display preferences. |
 
 Shared behaviour: one refresh clock drives every page (toolbar refresh, auto-refresh 15 s – 5 min, paused while the
@@ -47,6 +48,8 @@ Every call goes to a real backend endpoint; no mock data ships with the app.
 | `GET /api/v1/tasks/{taskRunId}/analysis` | Failure Analysis of a failed TaskRun; polled while it is in progress (404 = no analysis) |
 | `GET /api/v1/failure-analyses?category&severity&status&page&size&sort` | Failure Analysis page (newest analyses and their number) |
 | `POST /api/v1/failure-evidence/{evidenceId}/analyse[?force=true]` | "Analyse again" after a failed analysis; "Re-analyse" of a completed one with `force=true` after a confirmation (new revision, uses AI quota). 202 = queued, 409/429 shown with the backend's message |
+| `POST /api/v1/failure-pattern-analyses` · `GET /api/v1/failure-pattern-analyses?page&size&sort` · `GET /api/v1/failure-pattern-analyses/{id}` | Failure Patterns: start (also "Run again"), history, selected analysis; polled while `PENDING`/`RUNNING` |
+| `GET /api/v1/failure-pattern-analyses/{id}/steps` | Failure Patterns: the agent's step timeline (read together with the analysis; a failure here does not hide the report) |
 | `GET /api/v1/collector/status` | Top bar and sidebar collector status, namespace filter options, Monitoring, Settings |
 | `GET /actuator/health` | Monitoring (application health and components) |
 | `GET /actuator/info` | Settings (application information) |
@@ -61,7 +64,7 @@ Not shown in the UI:
 
 - Requesting the first analysis of a TaskRun: the evidence id this needs is only part of analysis responses. The agent
   analyses recent failures by itself.
-- Patterns across failures, a TaskRun time series, and TaskRun / PipelineRun parameters, results, labels and annotations.
+- A TaskRun time series, and TaskRun / PipelineRun parameters, results, labels and annotations.
 - Partial-text search (the backend filters by exact name), notifications and user accounts.
 
 The most failing task and failure reason are computed from the 100 most recent failed TaskRuns in the window (one API
@@ -76,7 +79,7 @@ src/app/
     charts/      Chart.js components (ChartsModule, lazy: only Overview and Failure Analysis load Chart.js)
   layout/        shell, sidebar, top bar, breadcrumbs; routes to the lazy features (LayoutModule)
   features/
-    dashboard/  pipeline-runs/  task-runs/  monitoring/  failure-analysis/  settings/
+    dashboard/  pipeline-runs/  task-runs/  monitoring/  failure-analysis/  failure-patterns/  settings/  (and others)
 src/styles/      design tokens, Material theme, utilities, Material overrides
 nginx/           Nginx site template (SPA at / + backend proxy under /agent)
 k8s/             Deployment, Service and Ingress

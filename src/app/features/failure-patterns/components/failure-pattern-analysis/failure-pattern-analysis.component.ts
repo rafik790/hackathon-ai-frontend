@@ -7,6 +7,8 @@ import {
   PatternAnalysis,
   PatternConfidence,
   PatternPeriod,
+  PatternPriority,
+  PatternStep,
   StartPatternAnalysisRequest,
   isPatternAnalysisActive,
 } from '../../../../core/models/failure-pattern.models';
@@ -21,9 +23,26 @@ export const PATTERN_PERIODS: readonly PatternPeriod[] = ['LAST_7_DAYS', 'LAST_3
 const SUMMARY_CHARS = 220;
 const STATUSES: readonly ResolutionStatus[] = ['OPEN', 'INVESTIGATING', 'FIX_IN_PROGRESS', 'RESOLVED', 'REOPENED'];
 
+export interface StepPresentation {
+  readonly label: string;
+  readonly icon: string;
+}
+
+/** How each tool of the pattern agent is named in its activity timeline. */
+export const PATTERN_TOOLS: Readonly<Record<string, StepPresentation>> = {
+  get_failure_statistics: { label: 'Analyzed failure statistics', icon: 'query_stats' },
+  get_failure_groups: { label: 'Identified recurring failure groups', icon: 'category' },
+  get_failure_group_details: { label: 'Inspected failure evidence', icon: 'manage_search' },
+  compare_failure_groups: { label: 'Compared failure groups', icon: 'compare_arrows' },
+  get_failure_analysis: { label: 'Read an AI failure analysis', icon: 'psychology' },
+  get_resolution_history: { label: 'Checked resolution history', icon: 'history' },
+  get_failure_patterns: { label: 'Compared with the previous pattern analysis', icon: 'insights' },
+};
+
 /**
- * Failure Pattern Analysis on the Failure Analysis page: the user picks a period and starts an AI analysis of the
- * recurring failures in it. Nothing runs unless the user starts it. Read-only: it never changes a resolution.
+ * Pattern Analysis Agent on the Failure Patterns page: the user picks a period and starts an AI agent that explores the
+ * recurring failures in it with read-only tools; its persisted steps are shown as they happen, then its report. Nothing
+ * runs unless the user starts it. Read-only: it never changes a resolution.
  */
 @Component({
   selector: 'app-failure-pattern-analysis',
@@ -70,6 +89,10 @@ export class FailurePatternAnalysisComponent implements OnInit {
     this.store.select(analysis.id);
   }
 
+  retry(): void {
+    this.store.retry();
+  }
+
   /** The period as the backend expects it; custom days are whole local days, the end day included. */
   request(): StartPatternAnalysisRequest | null {
     const period = this.period.value;
@@ -100,6 +123,47 @@ export class FailurePatternAnalysisComponent implements OnInit {
 
   confidenceTone(confidence: PatternConfidence): string {
     return confidence === 'HIGH' ? 'success' : confidence === 'MEDIUM' ? 'warning' : 'neutral';
+  }
+
+  priorityTone(priority: PatternPriority): string {
+    return priority === 'HIGH' ? 'danger' : priority === 'MEDIUM' ? 'warning' : 'neutral';
+  }
+
+  /** How a step is named and drawn in the activity timeline. */
+  present(step: PatternStep): StepPresentation {
+    switch (step.action) {
+      case 'FINAL_REPORT':
+        return { label: 'Generated the final pattern report', icon: 'summarize' };
+      case 'INVALID':
+        return { label: 'Report answer could not be used', icon: 'report_problem' };
+      default:
+        if (step.toolName && PATTERN_TOOLS[step.toolName]) {
+          return PATTERN_TOOLS[step.toolName];
+        }
+        const requested = step.arguments?.['toolName'];
+        return { label: `Requested an unavailable tool${requested ? ' (' + requested + ')' : ''}`, icon: 'block' };
+    }
+  }
+
+  /** The arguments the agent chose, without the tool name. */
+  stepArguments(step: PatternStep): string {
+    return Object.entries(step.arguments ?? {})
+      .filter(([key]) => key !== 'toolName')
+      .map(([key, value]) => `${key}: ${value}`)
+      .join(' · ');
+  }
+
+  /** Tool results are JSON; shown indented when they are complete. */
+  formatResult(result: string): string {
+    try {
+      return JSON.stringify(JSON.parse(result), null, 2);
+    } catch {
+      return result;
+    }
+  }
+
+  trackStep(_: number, step: PatternStep): number {
+    return step.stepNumber;
   }
 
   startErrorTitle(error: ApiError): string {

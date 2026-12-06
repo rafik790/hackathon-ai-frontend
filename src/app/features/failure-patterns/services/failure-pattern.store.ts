@@ -8,6 +8,9 @@ import {
   catchError,
   exhaustMap,
   filter,
+  forkJoin,
+  map,
+  of,
   startWith,
   switchMap,
   takeUntil,
@@ -16,7 +19,12 @@ import {
   timer,
 } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
-import { PatternAnalysis, StartPatternAnalysisRequest, isPatternAnalysisActive } from '../../../core/models/failure-pattern.models';
+import {
+  PatternAnalysis,
+  PatternStep,
+  StartPatternAnalysisRequest,
+  isPatternAnalysisActive,
+} from '../../../core/models/failure-pattern.models';
 import { toApiError } from '../../../core/models/load-state';
 import { FailurePatternApiService } from '../../../core/services/failure-pattern-api.service';
 
@@ -28,6 +36,9 @@ export interface FailurePatternState {
   /** The analysis shown, with its report once it is read. */
   readonly selected: PatternAnalysis | null;
   readonly selectedError: ApiError | null;
+  /** The persisted steps of the selected analysis's agent, in order. */
+  readonly steps: readonly PatternStep[];
+  readonly stepsError: ApiError | null;
   readonly starting: boolean;
   readonly startError: ApiError | null;
 }
@@ -38,6 +49,8 @@ const INITIAL_STATE: FailurePatternState = {
   historyError: null,
   selected: null,
   selectedError: null,
+  steps: [],
+  stepsError: null,
   starting: false,
   startError: null,
 };
@@ -46,9 +59,9 @@ export const PATTERN_POLL_MS = 3_000;
 export const PATTERN_HISTORY_SIZE = 10;
 
 /**
- * Failure pattern analyses of the Failure Analysis page: shows the newest one and earlier ones, starts a new one only
- * when the user asks, and follows a queued or running one until it is finished. Provided per component; there is
- * never more than one polling loop.
+ * Failure pattern analyses of the Failure Patterns page: shows the newest one and earlier ones, starts a new one only
+ * when the user asks, and follows a queued or running one, with the steps its agent has persisted so far, until it is
+ * finished. Provided per component; there is never more than one polling loop.
  */
 @Injectable()
 export class FailurePatternStore implements OnDestroy {
@@ -103,7 +116,7 @@ export class FailurePatternStore implements OnDestroy {
   select(id: number): void {
     const known = this.state.value.history.find((analysis) => analysis.id === id) ?? null;
     if (this.state.value.selected?.id !== id) {
-      this.patch({ selected: known, selectedError: null });
+      this.patch({ selected: known, selectedError: null, steps: [], stepsError: null });
     }
     this.follow$.next(id);
   }
@@ -128,15 +141,43 @@ export class FailurePatternStore implements OnDestroy {
       });
   }
 
+  /** Runs the analysis again with the same period and scope, e.g. after it failed. */
+  retry(): void {
+    const selected = this.state.value.selected;
+    if (!selected || isPatternAnalysisActive(selected.status)) {
+      return;
+    }
+    const scope = {
+      ...(selected.namespace ? { namespace: selected.namespace } : {}),
+      ...(selected.pipelineName ? { pipelineName: selected.pipelineName } : {}),
+    };
+    this.start(selected.period === 'CUSTOM'
+      ? { period: 'CUSTOM', from: selected.from, to: selected.to, ...scope }
+      : { period: selected.period, ...scope });
+  }
+
+  /** The analysis and its steps; a failure to read the steps does not hide the analysis. */
   private read(id: number): Observable<PatternAnalysis> {
-    return this.api.get(id).pipe(
-      tap((analysis) => {
+    const steps$ = this.api.steps(id).pipe(
+      map((steps): { steps: PatternStep[]; error: ApiError | null } => ({ steps, error: null })),
+      catchError((error: unknown) => of({ steps: [] as PatternStep[], error: toApiError(error) })),
+    );
+    return forkJoin([this.api.get(id), steps$]).pipe(
+      tap(([analysis, steps]) => {
         if (this.state.value.selected && this.state.value.selected.id !== id) {
           return;
         }
         const history = this.state.value.history.map((a) => (a.id === id ? { ...analysis, report: null } : a));
-        this.patch({ selected: analysis, selectedError: null, history });
+        this.patch({
+          selected: analysis,
+          selectedError: null,
+          history,
+          // On an error the steps read before stay visible.
+          steps: steps.error ? this.state.value.steps : steps.steps,
+          stepsError: steps.error,
+        });
       }),
+      map(([analysis]) => analysis),
       catchError((error: unknown) => {
         this.patch({ selectedError: toApiError(error) });
         // Keeps polling; the next tick tries again.

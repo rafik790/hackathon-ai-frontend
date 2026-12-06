@@ -3,9 +3,10 @@
     <div class="title">
       <span class="icon" aria-hidden="true"><mat-icon>insights</mat-icon></span>
       <div>
-        <h2 id="pattern-analysis-title">Failure Pattern Analysis</h2>
+        <h2 id="pattern-analysis-title">Pattern Analysis Agent</h2>
         <div class="subtitle">
-          Looks across all failures of a period for recurring problems, their common causes and how to prevent them.
+          An AI agent explores the failures of a period with read-only tools, decides which evidence to inspect and reports
+          recurring problems, their common causes and how to prevent them. Every figure comes from the backend.
           To find why one run failed, open it and use AI Agent Investigation.
         </div>
       </div>
@@ -45,18 +46,65 @@
         <div class="run-head">
           <span class="eyebrow">Analysis #{{ analysis.id }} · {{ periodLabels[analysis.period] }}</span>
           <app-status-badge [status]="analysis.status" size="sm"></app-status-badge>
-          <span class="muted">{{ analysis.from | date: 'mediumDate' }} – {{ analysis.to | date: 'mediumDate' }} · {{ analysis.namespace ?? 'all namespaces' }}</span>
+          <span class="muted">{{ analysis.from | date: 'mediumDate' }} – {{ analysis.to | date: 'mediumDate' }} · {{ analysis.namespace ?? 'all namespaces' }}<ng-container *ngIf="analysis.pipelineName"> · pipeline {{ analysis.pipelineName }}</ng-container></span>
+        </div>
+        <div class="run-meta muted">
+          <span *ngIf="analysis.startedAt">Started {{ analysis.startedAt | date: 'short' }}</span>
+          <span *ngIf="analysis.completedAt">Finished {{ analysis.completedAt | date: 'short' }}</span>
+          <span *ngIf="analysis.stepCount">{{ analysis.stepCount }} {{ analysis.stepCount === 1 ? 'step' : 'steps' }} · {{ analysis.toolCallCount ?? 0 }} tool {{ analysis.toolCallCount === 1 ? 'call' : 'calls' }}</span>
+          <span *ngIf="analysis.inputTokens || analysis.outputTokens">{{ analysis.inputTokens + analysis.outputTokens | number }} tokens</span>
         </div>
 
         <div class="progress" *ngIf="isActive(analysis)">
           <mat-progress-bar mode="indeterminate" aria-label="Pattern analysis in progress"></mat-progress-bar>
-          <p>{{ analysis.status === 'PENDING' ? 'Queued. The analysis starts shortly.' : 'Reading the failure history and asking the AI for recurring patterns…' }}</p>
+          <p>{{ analysis.status === 'PENDING' ? 'Queued. The analysis starts shortly.' : 'The agent is exploring the failure history. Its steps appear below as it works.' }}</p>
         </div>
 
         <div class="inline-alert danger" *ngIf="analysis.status === 'FAILED'" role="alert">
           <mat-icon aria-hidden="true">error_outline</mat-icon>
           <div><strong>The AI did not produce patterns.</strong> {{ analysis.errorMessage }}</div>
+          <button mat-stroked-button type="button" class="retry" [disabled]="state.starting" (click)="retry()">
+            <mat-icon>refresh</mat-icon>Run again
+          </button>
         </div>
+
+        <details class="activity" *ngIf="isActive(analysis) || state.steps.length || state.stepsError" [open]="isActive(analysis) || analysis.status === 'FAILED'">
+          <summary>
+            <mat-icon aria-hidden="true">chevron_right</mat-icon>
+            Agent activity<ng-container *ngIf="state.steps.length"> ({{ state.steps.length }} {{ state.steps.length === 1 ? 'step' : 'steps' }})</ng-container>
+          </summary>
+          <app-error-state *ngIf="state.stepsError" [inline]="true" [error]="state.stepsError"></app-error-state>
+          <ol class="timeline" aria-label="Steps of the pattern analysis agent">
+            <li *ngFor="let step of state.steps; trackBy: trackStep; let last = last" [class]="'step status-' + step.status.toLowerCase()">
+              <div class="rail" aria-hidden="true">
+                <span class="node"><mat-icon>{{ present(step).icon }}</mat-icon></span>
+                <span class="line" *ngIf="!last || isActive(analysis)"></span>
+              </div>
+              <div class="content">
+                <div class="step-head">
+                  <span class="number">Step {{ step.stepNumber }}</span>
+                  <span class="tool">{{ present(step).label }}</span>
+                  <app-status-badge [status]="step.status" size="sm"></app-status-badge>
+                  <span class="duration" *ngIf="step.durationMs !== null">{{ step.durationMs }} ms</span>
+                </div>
+                <div class="args mono" *ngIf="stepArguments(step) as args">{{ args }}</div>
+                <p class="reasoning" *ngIf="step.reasoning">{{ step.reasoning }}</p>
+                <p class="refusal" *ngIf="step.errorMessage">
+                  <mat-icon aria-hidden="true">{{ step.status === 'REJECTED' ? 'block' : 'error_outline' }}</mat-icon>{{ step.errorMessage }}
+                </p>
+                <p class="result" *ngIf="step.resultSummary && step.action === 'FINAL_REPORT'">{{ step.resultSummary }}</p>
+                <details *ngIf="step.resultSummary && step.action === 'CALL_TOOL'">
+                  <summary><mat-icon aria-hidden="true">chevron_right</mat-icon>Tool result</summary>
+                  <pre tabindex="0">{{ formatResult(step.resultSummary) }}</pre>
+                </details>
+              </div>
+            </li>
+            <li class="step waiting" *ngIf="isActive(analysis)">
+              <div class="rail" aria-hidden="true"><span class="node"><mat-icon>more_horiz</mat-icon></span></div>
+              <div class="content"><span class="tool muted">{{ analysis.status === 'PENDING' ? 'Waiting to start…' : 'Choosing the next step…' }}</span></div>
+            </li>
+          </ol>
+        </details>
 
         <section class="report" *ngIf="analysis.report as report" aria-label="Pattern analysis report">
           <dl class="stats" aria-label="Analysis summary">
@@ -79,6 +127,7 @@
                 <div class="head" (click)="toggle(analysis.id, i)">
                   <div class="head-top">
                     <h3 class="clamp-2" [id]="'pattern-' + i">{{ pattern.title }}</h3>
+                    <span class="chip" *ngIf="pattern.priority" [ngClass]="priorityTone(pattern.priority)">{{ pattern.priority | titlecase }} priority</span>
                     <span class="chip">{{ category(pattern.failureCategory) }}</span>
                     <span class="chip" [ngClass]="confidenceTone(pattern.confidence)" [matTooltip]="pattern.confidenceReason ?? ''" [matTooltipDisabled]="!pattern.confidenceReason">
                       {{ pattern.confidence | titlecase }} confidence
@@ -147,6 +196,11 @@
                     </div>
                   </div>
 
+                  <ng-container *ngIf="pattern.confidenceReason">
+                    <h4>Confidence: {{ pattern.confidence | titlecase }}</h4>
+                    <p>{{ pattern.confidenceReason }}</p>
+                  </ng-container>
+
                   <ng-container *ngIf="pattern.preventiveActions.length">
                     <h4>Recommended preventive actions</h4>
                     <ol><li *ngFor="let action of pattern.preventiveActions">{{ action }}</li></ol>
@@ -198,7 +252,7 @@
           [compact]="true"
           icon="insights"
           title="No pattern analysis yet"
-          message="Choose a period and start an analysis to find recurring failures. Each analysis uses one AI request."
+          message="Choose a period and start the agent to find recurring failures. It uses one AI request per step, within its step and tool-call limits."
         ></app-empty-state>
       </ng-template>
     </div>

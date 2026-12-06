@@ -4,7 +4,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 import { ApiError } from '../../../../core/models/api-error.model';
-import { FailurePatternReport, PatternAnalysis } from '../../../../core/models/failure-pattern.models';
+import { FailurePatternReport, PatternAnalysis, PatternStep } from '../../../../core/models/failure-pattern.models';
 import { FailurePatternApiService } from '../../../../core/services/failure-pattern-api.service';
 import { SharedModule } from '../../../../shared/shared.module';
 import { PATTERN_POLL_MS } from '../../services/failure-pattern.store';
@@ -55,7 +55,8 @@ describe('FailurePatternAnalysisComponent', () => {
   let fixture: ComponentFixture<FailurePatternAnalysisComponent>;
 
   const render = (history: PatternAnalysis[], namespace: string | null = 'ci'): HTMLElement => {
-    api = jasmine.createSpyObj<FailurePatternApiService>('api', ['start', 'get', 'list']);
+    api = jasmine.createSpyObj<FailurePatternApiService>('api', ['start', 'get', 'list', 'steps']);
+    api.steps.and.returnValue(of([]));
     api.list.and.returnValue(of({
       content: history.map((a) => ({ ...a, report: null })), page: 0, size: 10, totalElements: history.length, totalPages: 1,
       first: true, last: true, sort: null,
@@ -82,7 +83,7 @@ describe('FailurePatternAnalysisComponent', () => {
 
     expect(api.start).not.toHaveBeenCalled();
     expect(api.get).toHaveBeenCalledOnceWith(2);
-    expect(text(element.querySelector('h2'))).toBe('Failure Pattern Analysis');
+    expect(text(element.querySelector('h2'))).toBe('Pattern Analysis Agent');
     const stats = Array.from(element.querySelectorAll('.stats div')).map((d) => `${text(d.querySelector('dt'))}: ${text(d.querySelector('dd'))}`);
     expect(stats).toContain('Failed TaskRuns: 6');
     expect(stats).toContain('PipelineRuns analyzed: 6');
@@ -211,5 +212,57 @@ describe('FailurePatternAnalysisComponent', () => {
     expect(api.get).toHaveBeenCalledWith(1);
     expect(text(element.querySelector('.summary'))).toBe('Older report');
     expect(element.querySelectorAll('.history-item')[1].classList).toContain('selected');
+  });
+
+  const STEPS: PatternStep[] = [
+    { stepNumber: 1, action: 'CALL_TOOL', toolName: 'get_failure_statistics', arguments: { toolName: 'get_failure_statistics' },
+      reasoning: 'First the statistics of the period.', status: 'SUCCEEDED', resultSummary: '{"failedTaskRuns":6}', errorMessage: null,
+      durationMs: 4, createdAt: null },
+    { stepNumber: 2, action: 'CALL_TOOL', toolName: null, arguments: { toolName: 'get_taskrun_logs', taskRunName: 't1' },
+      reasoning: null, status: 'REJECTED', resultSummary: null, errorMessage: "Unknown tool 'get_taskrun_logs'", durationMs: null,
+      createdAt: null },
+    { stepNumber: 3, action: 'CALL_TOOL', toolName: 'get_failure_group_details', arguments: { toolName: 'get_failure_group_details', groupId: 'G1' },
+      reasoning: null, status: 'SUCCEEDED', resultSummary: '{"id":"G1"}', errorMessage: null, durationMs: 2, createdAt: null },
+  ];
+
+  it('shows the persisted steps of a running agent and nothing it did not do', fakeAsync(() => {
+    const element = render([analysis(7, { status: 'RUNNING', report: null, stepCount: 3, toolCallCount: 2 })]);
+    api.steps.and.returnValue(of(STEPS));
+    tick(PATTERN_POLL_MS);
+    fixture.detectChanges();
+
+    const activity = element.querySelector('details.activity') as HTMLDetailsElement;
+    expect(activity.open).toBeTrue();
+    const steps = Array.from(activity.querySelectorAll('li.step:not(.waiting)')).map(text);
+    expect(steps.length).toBe(3);
+    expect(steps[0]).toContain('Analyzed failure statistics');
+    expect(steps[0]).toContain('First the statistics of the period.');
+    expect(steps[1]).toContain('Requested an unavailable tool (get_taskrun_logs)');
+    expect(steps[1]).toContain("Unknown tool 'get_taskrun_logs'");
+    expect(steps[2]).toContain('Inspected failure evidence');
+    expect(steps[2]).toContain('groupId: G1');
+    expect(text(activity.querySelector('li.waiting'))).toContain('Choosing the next step');
+    expect(text(element.querySelector('.run-meta'))).toContain('3 steps · 2 tool calls');
+    expect(api.steps).toHaveBeenCalledWith(7);
+    discardPeriodicTasks();
+  }));
+
+  it('shows the priority and the confidence explanation of a pattern', () => {
+    const pattern = { ...REPORT.patterns[0], priority: 'HIGH' as const, confidenceReason: 'Three failures share one assertion.' };
+    const element = render([analysis(8, { report: { ...REPORT, patterns: [pattern] } })]);
+    expect(text(element.querySelector('.pattern'))).toContain('High priority');
+
+    (element.querySelector('.pattern .toggle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(text(element.querySelector('.details'))).toContain('Three failures share one assertion.');
+  });
+
+  it('runs a failed analysis again with the same period and scope', () => {
+    const element = render([analysis(9, { status: 'FAILED', errorMessage: 'Timeout', report: null, period: 'LAST_30_DAYS' })]);
+    api.start.and.returnValue(of(analysis(10, { status: 'PENDING', report: null })));
+
+    (element.querySelector('button.retry') as HTMLButtonElement).click();
+
+    expect(api.start).toHaveBeenCalledOnceWith({ period: 'LAST_30_DAYS', namespace: 'ci' });
   });
 });
